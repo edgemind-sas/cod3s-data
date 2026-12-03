@@ -82,3 +82,7 @@ frontend/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# User manual (docs/manual/build.sh): generated chapters and PDF
+docs/manual/build/
+docs/manual/*.pdf

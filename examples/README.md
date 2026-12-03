@@ -94,7 +94,8 @@ curl http://127.0.0.1:8765/api/health
 curl http://127.0.0.1:8765/api/topology
 ```
 
-Needs the extra: `pip install 'cod3s-data[observatory]'`. See
+Needs the `observatory` extra — see
+[Installation](../docs/installation.md#observatory-web-ui) and
 [Observatory](../docs/observatory.md).
 
 ## YAML Pipelines

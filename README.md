@@ -22,13 +22,20 @@ COD3S Data is an AsyncIO-based pub/sub framework designed for real-time sensor d
 
 ### Installation
 
-```bash
-pip install cod3s-data
+COD3S Data is installed from this repository, at a release tag — it is not
+published on PyPI:
 
-# Optional extras
-pip install 'cod3s-data[observatory]'  # Web UI (FastAPI + WebSocket)
-pip install 'cod3s-data[influxdb]'     # InfluxDB 2.x destination
+```bash
+pip install "cod3s-data @ git+https://github.com/edgemind-sas/cod3s-data@v1.0.0"
+
+# With optional extras
+pip install "cod3s-data[observatory,influxdb,mqtt] @ git+https://github.com/edgemind-sas/cod3s-data@v1.0.0"
+#   observatory: Web UI (FastAPI + WebSocket)
+#   influxdb:    InfluxDB 2.x destination
+#   mqtt:        MQTT source and destination
 ```
+
+Other ways — uv, source tree, Docker — are in [Installation](docs/installation.md).
 
 ### Simple Example (Python API)
 
@@ -125,6 +132,8 @@ Every component below is reachable from YAML through its `type:` name — see th
 - **CSVWatchSource** (`csv_watch`): Follow a CSV file that is still being written
 - **DirectoryWatchSource** (`directory_watch`): Emit a message per new file in a directory
 - **ParamFileSource** (`param_file`): Publish a YAML/JSON job file as parameter messages
+- **CSVDirectorySource** (`csv_directory`): Tail the newest CSV appearing in a directory
+- **MQTTSource** (`mqtt`): Subscribe to an MQTT broker (needs the `mqtt` extra)
 
 ### Destinations
 - **ConsoleDestination** (`console`): Print to stdout/stderr
@@ -132,6 +141,7 @@ Every component below is reachable from YAML through its `type:` name — see th
 - **InMemoryDestination** (`inmemory`): Store in memory (for testing)
 - **CollectDestination** (`collect`): Collect with assertion helpers (for testing)
 - **InfluxDBDestination** (`influxdb`): Write time-series points to InfluxDB 2.x
+- **MQTTDestination** (`mqtt`): Publish to an MQTT broker (needs the `mqtt` extra)
 
 ### Transformations
 - **FilterTransform** (`filter`): Filter messages by predicate
@@ -144,6 +154,9 @@ Every component below is reachable from YAML through its `type:` name — see th
 - **DeviationFilterTransform** (`deviation_filter`): Reject or clip values off a setpoint
 - **AlarmTransform** (`alarm`): Fixed min/max thresholds, emits on transitions only
 - **RelativeAlarmTransform** (`relative_alarm`): Deviation from a setpoint, per-key state
+- **BoundsAlarmTransform** (`bounds_alarm`): Leaving a `[min, max]` interval fed in live
+- **RateAlarmTransform** (`rate_alarm`): Too many events of one kind within a sliding window
+- **AlarmGateTransform** (`alarm_gate`): Keep only active alarms, labelled by name
 
 ### Observatory
 
@@ -165,7 +178,7 @@ WebSocket APIs: [docs/observatory.md](docs/observatory.md).
 
 ```bash
 # Clone repository
-git clone https://github.com/cod3s/cod3s-data.git
+git clone https://github.com/edgemind-sas/cod3s-data.git
 cd cod3s-data
 
 # Install with dev dependencies
@@ -248,7 +261,7 @@ and the absence of regressions, not an absolute figure.
 - [Quickstart](docs/quickstart.md) — first pipeline, plugins, common patterns
 - [API reference](docs/api-reference.md) — every component, configuration, and channel semantics
 - [Observatory](docs/observatory.md) — the web UI, its configuration, REST and WebSocket APIs
-- [Examples](examples/README.md) — seven runnable pipelines
+- [Examples](examples/README.md) — nine runnable examples
 - [Architecture decisions](docs/architecture.md) — why the framework is shaped this way, and where the code has diverged
 - [Glossary](docs/glossary.md) — the project's vocabulary
 - [Backlog](BACKLOG.md) — known defects, gaps and unbuilt features
@@ -257,12 +270,6 @@ and the absence of regressions, not an absolute figure.
 
 MIT License - see LICENSE file for details
 
-## Contributing
+## Source
 
-Contributions welcome! Please see CONTRIBUTING.md for guidelines.
-
-## Support
-
-For issues and questions:
-- GitHub Issues: https://github.com/cod3s/cod3s-data/issues
-- Documentation: https://cod3s-data.readthedocs.io/
+<https://github.com/edgemind-sas/cod3s-data> — releases are tagged (`v1.0.0`).

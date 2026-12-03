@@ -7,7 +7,7 @@ topology, message inspection, metrics, debug controls, and live editing of
 It ships as an extra, because it pulls in FastAPI and uvicorn:
 
 ```bash
-pip install 'cod3s-data[observatory]'
+pip install "cod3s-data[observatory] @ git+https://github.com/edgemind-sas/cod3s-data"
 ```
 
 Enabling it without the extra raises `ImportError` with the install command.

@@ -14,7 +14,7 @@ def load_plugin(module_path: str, factory: ComponentFactory) -> None:
 
     A plugin module must export a ``register(factory)`` function.
     As a fallback, ``register_all(factory)`` is also accepted for
-    backwards compatibility with existing Gemini3D plugins.
+    backwards compatibility with older plugins.
 
     Args:
         module_path: Dotted Python module path (e.g. ``my_package.my_plugin``)
