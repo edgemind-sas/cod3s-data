@@ -9,8 +9,7 @@ designed. They were re-checked against the code on 2026-08-24; four did not
 survive that check. All four have since been settled: the frontend missing from
 the wheel, the pandas fallback that could not run, the msgspec dependency
 nothing imported, and the timeline decided for canvas and built in SVG. What
-remains open is tracked in the
-project's internal issue tracker, indexed in [BACKLOG.md](../BACKLOG.md).
+remains open is listed in [BACKLOG.md](../BACKLOG.md).
 
 For *what* a component does, read the [API reference](api-reference.md). This
 page is about *why*.
@@ -216,7 +215,7 @@ They were removed. A stale second description of a protocol is worse than none,
 because it invites a reader to trust it. If the protocol is ever worth
 validating rather than merely documenting, the schema should be written against
 the messages that actually cross the socket, alongside the tests that exercise
-them — issue #6.
+them — an item that remains open in the backlog.
 
 ### SVG for the timeline — the cost is the redraw rate, not the marker count
 
@@ -263,8 +262,8 @@ that cap is what would reopen this decision.
 
 ### Bundle the built frontend in the Python package
 
-Ship the pre-built UI inside the wheel, so
-`pip install 'cod3s-data[observatory]'` is a single command with no Node.js,
+Ship the pre-built UI inside the wheel, so installing the `observatory` extra
+is a single command with no Node.js,
 works offline in industrial environments, and cannot drift out of version with
 its backend.
 

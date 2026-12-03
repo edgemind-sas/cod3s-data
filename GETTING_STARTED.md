@@ -259,7 +259,7 @@ a narrow one there.
 ## Write to InfluxDB
 
 ```bash
-pip install 'cod3s-data[influxdb]'
+pip install "cod3s-data[influxdb] @ git+https://github.com/edgemind-sas/cod3s-data"
 docker compose -f docker-compose.influxdb.yml up -d   # a local server
 ```
 

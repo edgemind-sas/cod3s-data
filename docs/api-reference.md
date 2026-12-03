@@ -260,6 +260,56 @@ source = DirectoryWatchSource(
 - `poll_interval: float = 1.0` - Seconds between polls
 - `emit_existing: bool = False` - Also emit files already present at startup
 
+### CSVDirectorySource
+
+Watch a directory for new CSV files and tail the newest one as it is written
+(REALTIME mode). It sits between `CSVWatchSource`, which tails one file known up
+front, and `DirectoryWatchSource`, which announces new files without reading
+them: recording systems often open a fresh CSV per run, named after its start
+time, and append to it.
+
+- Files already present at startup are recorded and **ignored**: a restart does
+  not replay old runs.
+- When a new file matching `glob_pattern` appears, its header is read and each
+  row is emitted as it is written.
+- When another new file appears, the source **switches** to the newest; one
+  file is active at a time.
+- A line still being written when the file is polled is held back and completed
+  on a later poll, rather than parsed short.
+
+```yaml
+type: csv_directory
+channel: raw.printer
+params:
+  directory: /data/printer/logs
+  glob_pattern: "*_log.csv"
+  poll_interval: 1.0
+  default_key: printer
+  session_tag: session
+```
+
+A file named `2026-01-02_09-30-00_log.csv` then yields messages keyed `printer`,
+whose value holds the row's columns, tagged
+`{"csv_file": "2026-01-02_09-30-00_log.csv", "session": "2026-01-02_09-30-00"}`.
+
+**Parameters:**
+- `directory: str` - Directory to watch
+- `glob_pattern: str = "*.csv"` - Files to tail
+- `poll_interval: float = 1.0` - Seconds between directory and file polls
+- `delimiter`, `encoding`, `timestamp_mode`, `timestamp_column`,
+  `timestamp_microseconds_column`, `value_columns`, `column_mapping` - Row
+  parsing, as for [`CSVSource`](#csvsource)
+- `timestamp_base: str | None = None` - Origin of `relative` mode; defaults to
+  the session id read from the file name
+- `default_key: str | None = None` - Message key
+- `default_tags: dict[str, str] | None = None` - Tags added to every message
+- `filename_tag: str = "csv_file"` - Tag carrying the current file name
+- `session_tag: str | None = None` - Tag carrying the session id; None drops it
+- `session_regex: str = "(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})"` - Pattern
+  matched against the file name; group 1 is the session id
+- `session_time_format: str = "%Y-%m-%d_%H-%M-%S"` - `strptime` format reading
+  the session id as the origin of `relative` mode
+
 ### ParamFileSource
 
 Publish the contents of a YAML/JSON file as parameter messages, one per entry.
@@ -303,7 +353,7 @@ network source, and the boundary of the pipeline: MQTT is used *between*
 machines, never inside one. Requires the optional dependency:
 
 ```bash
-pip install 'cod3s-data[mqtt]'
+pip install "cod3s-data[mqtt] @ git+https://github.com/edgemind-sas/cod3s-data"
 ```
 
 ```python
@@ -311,12 +361,12 @@ from cod3s_data.sources import MQTTSource
 
 source = MQTTSource(
     broker=broker,
-    channel="raw.egm",
+    channel="raw.printer",
     host="mqtt.example.com",
-    topic="gemini/egm",
-    session_field="OF",
-    session_tag="OF",
-    default_key="egm_reading",
+    topic="factory/printer",
+    session_field="job",
+    session_tag="job",
+    default_key="printer_reading",
 )
 ```
 
@@ -366,14 +416,14 @@ behaves as it would on a CSV source.
 
 ```yaml
 type: mqtt
-channel: raw.egm
+channel: raw.printer
 params:
   host: mqtt.example.com
-  topic: gemini/egm
+  topic: factory/printer
   source_format: native
-  session_field: OF
-  session_tag: OF
-  default_key: egm_reading
+  session_field: job
+  session_tag: job
+  default_key: printer_reading
   field_keep: [temperature_top, pressure]
 ```
 
@@ -545,6 +595,59 @@ message has key `{input_key}.alarm`, inherits the input tags, and carries:
 }
 ```
 
+### BoundsAlarmTransform
+
+Alarm when a value leaves `[min, max]`, with the interval fed in while the
+pipeline runs. It completes the alarm family: `AlarmTransform` compares against
+thresholds fixed in the configuration, `RelativeAlarmTransform` against a
+setpoint, and this one against bounds that an operator can move.
+
+The interval is the `bounds` parameter, a mapping of setpoint name to value.
+Declared as a [`ParamRef`](#dynamic-parameters-paramref) with `merge: true`, it
+is updated one setpoint per message and stays visible and editable in the
+Observatory. `bounds_map` says which key and which side each setpoint name
+sets, so the machine's naming stays out of the transform. `input_channels`
+carries monitored values only.
+
+```yaml
+transformations:
+  - type: bounds_alarm
+    input_channels: sensors.smoothed.*
+    output_channel: alerts.temperature
+    params:
+      bounds:
+        ref: params.tolerances
+        merge: true
+        default: {}
+      bounds_map:
+        bed_min: [bed, min]
+        bed_max: [bed, max]
+```
+
+Publishing `{"bed_min": 55.0}` then `{"bed_max": 65.0}` on `params.tolerances`
+arms the alarm on key `bed`. A key stays silent until **both** of its bounds are
+known — an interval not announced yet cannot be violated — and non-numeric
+values are ignored.
+
+**Parameters:**
+- `bounds_map: dict[str, [str, str]]` - Setpoint name → `[monitored key, "min" | "max"]`;
+  any other side is rejected when the pipeline is built
+- `bounds: dict[str, float] | None = None` - Setpoint name → bound value, usually
+  a merging `ParamRef`
+- `alarm_type_label: str = "out_of_bounds"` - Value written to `alarm_type`
+
+State is per key, and only transitions are emitted. The output message has key
+`{input_key}.alarm`, inherits the input tags, and carries:
+
+```python
+{
+    "status": "ACTIVE",          # or "CLEARED"
+    "alarm_type": "out_of_bounds",
+    "direction": "OVER",         # or "UNDER"; empty on CLEARED
+    "original_value": {"actual": 70.0, "min": 55.0, "max": 65.0},
+}
+```
+
 ### RateAlarmTransform
 
 Alarm on an event **rate** rather than on a value: at least `min_count` events of
@@ -602,7 +705,7 @@ params:
   key_field: original_value.error_type
   min_count: 20
   per_kind:
-    ref: params.vision5d.per_kind
+    ref: params.camera.per_kind
     merge: true
     default:
       Over Extrusion: {min_count: 6}
@@ -656,6 +759,30 @@ always `OVER` — and adds the episode's own figures:
 
 `first_event` is the scalar fields of the first event of the episode (one level
 of `original_value` deep): where a positioned event started.
+
+### AlarmGateTransform
+
+Keep only the alarms that are `ACTIVE`, and label them by name. Placed after the
+alarm transforms, it turns their output into something a log or a notifier can
+consume directly. It takes no parameters.
+
+```yaml
+transformations:
+  - type: alarm_gate
+    input_channels: alerts.**
+    output_channel: alerts.active
+```
+
+`CLEARED` messages, and anything that is not an alarm, are dropped. An `ACTIVE`
+alarm keeps its key and timestamp; its value is reduced to the reading that
+triggered it, and its name and type move into tags:
+
+```python
+# in:  key "bed.alarm", value {"status": "ACTIVE", "alarm_type": "out_of_bounds",
+#      "direction": "OVER", "original_value": {"actual": 70.0, "min": 55.0, "max": 65.0}}
+# out: key "bed.alarm", value {"value": {"actual": 70.0, "min": 55.0, "max": 65.0}},
+#      tags {..., "alarm_name": "bed", "alarm_type": "out_of_bounds"}
+```
 
 ### ThrottleTransform
 
@@ -867,7 +994,7 @@ Write messages to InfluxDB 2.x as time-series points. Requires the optional
 dependency:
 
 ```bash
-pip install 'cod3s-data[influxdb]'
+pip install "cod3s-data[influxdb] @ git+https://github.com/edgemind-sas/cod3s-data"
 ```
 
 ```python
@@ -926,7 +1053,7 @@ counterpart of `MQTTSource`, with the same connection surface. Requires the
 optional dependency:
 
 ```bash
-pip install 'cod3s-data[mqtt]'
+pip install "cod3s-data[mqtt] @ git+https://github.com/edgemind-sas/cod3s-data"
 ```
 
 ```python
@@ -936,9 +1063,9 @@ dest = MQTTDestination(
     broker=broker,
     channel_pattern="alerts.**",
     host="mqtt.example.com",
-    topic="gemini/alertes/{key}",
-    session_tag="OF",
-    session_field="OF",
+    topic="factory/alerts/{key}",
+    session_tag="job",
+    session_field="job",
     qos=1,
 )
 ```
@@ -983,11 +1110,11 @@ type: mqtt
 channel_pattern: alerts.**
 params:
   host: mqtt.example.com
-  topic: "gemini/alertes/{key}"
+  topic: "factory/alerts/{key}"
   qos: 1
-  session_tag: OF
-  session_field: OF
-  dlq_channel: rebuts.mqtt
+  session_tag: job
+  session_field: job
+  dlq_channel: dead.mqtt
 ```
 
 > MQTT has no batch write, so `batch_size` stays at 1: each message is published
@@ -1006,8 +1133,8 @@ files are versioned. Name where the secret lives instead:
 
 ```yaml
 params:
-  username: gemini
-  password_file: /run/secrets/mqtt.pwd   # or: password_env: GEMINI_MQTT_PASSWORD
+  username: pipeline
+  password_file: /run/secrets/mqtt.pwd   # or: password_env: MQTT_PASSWORD
   tls: true
   tls_ca: /etc/ssl/certs/broker-ca.pem
 ```
